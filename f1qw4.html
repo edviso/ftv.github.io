@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<title>Solver de Arena · Simulación granular 3D</title>
+<style>
+  :root{
+    --bg:#0b0e14; --ink:#e8edf4; --muted:#9fb0c3; --faint:#7d8fa5;
+    --slate:#5e768d; --sand:#e6c17a; --terra:#cf6a3e; --ok:#7dc98f;
+    --line:rgba(126,150,180,.22);
+    --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--sand);outline-offset:2px}
+
+  #scene{position:fixed;inset:0;display:block;touch-action:none}
+  #vignette{position:fixed;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(3,5,9,.62) 100%)}
+  #grain{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+    background-size:180px 180px}
+
+  .glass{
+    background:linear-gradient(165deg, rgba(24,30,42,.74), rgba(12,16,24,.62));
+    backdrop-filter:blur(14px) saturate(150%); -webkit-backdrop-filter:blur(14px) saturate(150%);
+    border:1px solid var(--line);
+    box-shadow:0 14px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+
+  /* ── Barra superior ─────────────────────────────── */
+  #hud{position:fixed;z-index:20;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    width:min(620px,calc(100% - 16px));display:flex;align-items:center;gap:14px;
+    padding:10px 14px 12px;border-radius:16px}
+  #hud::before{content:"";position:absolute;left:12px;right:12px;top:0;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,var(--slate),var(--sand),var(--terra));opacity:.85}
+  .ctl{flex:1 1 0;min-width:0}
+  .ctl .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;gap:6px}
+  .ctl label{font-size:9.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  .ctl output{font:600 10.5px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+  #gVal{color:var(--sand)} #eVal{color:#e08a5e}
+
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;cursor:pointer;--p:50%;touch-action:pan-x}
+  input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;
+    background:linear-gradient(90deg,var(--ac) var(--p),rgba(94,118,141,.28) var(--p))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;border-radius:50%;
+    background:var(--ac);border:2px solid #10141c;margin-top:-6px;
+    box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 10px var(--glow);transition:transform .15s}
+  input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
+  input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:rgba(94,118,141,.28)}
+  input[type=range]::-moz-range-progress{height:5px;border-radius:3px;background:var(--ac)}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--ac);
+    border:2px solid #10141c;box-shadow:0 0 10px var(--glow)}
+  #gSlider{--ac:var(--sand);--glow:rgba(230,193,122,.45)}
+  #eSlider{--ac:var(--terra);--glow:rgba(207,106,62,.5)}
+
+  #chip{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;
+    padding-left:14px;border-left:1px solid rgba(126,150,180,.18);transition:border-color .4s}
+  #chip .lbl{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8fa0b5;display:flex;align-items:center;gap:5px}
+  #chip .num{font:700 13px var(--mono);font-variant-numeric:tabular-nums}
+  #chip .num .cap{font-weight:500;font-size:10.5px;color:var(--faint)}
+  #chip.full{border-left-color:rgba(230,193,122,.45)}
+  #chip.full .num b{color:var(--sand)}
+  .dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}
+  .dot.live{background:var(--sand);animation:pulse 1.8s ease-out infinite}
+  .dot.full{background:var(--ok)}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(230,193,122,.5)}70%{box-shadow:0 0 0 6px rgba(230,193,122,0)}100%{box-shadow:0 0 0 0 rgba(230,193,122,0)}}
+
+  /* ── Botón reiniciar ────────────────────────────── */
+  #reset{position:fixed;z-index:20;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));
+    display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;color:var(--ink);
+    font:600 12.5px/1 var(--font);letter-spacing:.02em;cursor:pointer;user-select:none;touch-action:manipulation;
+    transition:transform .18s,border-color .18s,box-shadow .18s}
+  #reset svg{width:15px;height:15px;color:var(--terra);flex:none}
+  #reset:hover{border-color:rgba(207,106,62,.6);transform:translateY(-1px);
+    box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 18px rgba(207,106,62,.28),inset 0 1px 0 rgba(255,255,255,.06)}
+  #reset:active{transform:scale(.96)}
+  #reset.spin svg{animation:spin .55s cubic-bezier(.35,.7,.3,1)}
+  @keyframes spin{to{transform:rotate(-360deg)}}
+
+  /* ── Pista breve ────────────────────────────────── */
+  #hint{position:fixed;z-index:15;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));
+    max-width:min(300px,46vw);text-align:right;font-size:11px;line-height:1.45;color:#a9b8ca;
+    padding:8px 11px;border-radius:12px;background:rgba(12,16,24,.5);border:1px solid rgba(126,150,180,.16);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none;transition:opacity .7s,transform .7s}
+  #hint b{color:var(--sand);font-weight:600}
+  #hint.hide{opacity:0;transform:translateY(6px)}
+
+  /* ── Carga / error ──────────────────────────────── */
+  #loader{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;
+    background:var(--bg);transition:opacity .55s,visibility .55s}
+  #loader.gone{opacity:0;visibility:hidden}
+  #loader .dots{display:flex;gap:9px}
+  #loader .dots i{width:10px;height:10px;border-radius:50%;animation:bob 1s ease-in-out infinite}
+  #loader .dots i:nth-child(1){background:var(--slate)}
+  #loader .dots i:nth-child(2){background:var(--sand);animation-delay:.15s}
+  #loader .dots i:nth-child(3){background:var(--terra);animation-delay:.3s}
+  @keyframes bob{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(-7px);opacity:1}}
+  #loader p{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#8fa0b5}
+  #err{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+    background:rgba(6,8,12,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #err .card{max-width:340px;margin:20px;padding:24px;border-radius:16px;text-align:center}
+  #err h2{font-size:14px;margin-bottom:8px;color:var(--sand)}
+  #err p{font-size:12.5px;line-height:1.55;color:#b9c6d6;margin-bottom:16px}
+  #retry{padding:9px 20px;border-radius:999px;border:1px solid rgba(207,106,62,.6);
+    background:rgba(207,106,62,.15);color:#f0c9a8;font:600 12px var(--font);cursor:pointer}
+  #retry:hover{background:rgba(207,106,62,.3)}
+
+  @media (max-width:480px){
+    #hud{gap:10px;padding:8px 10px 10px}
+    #chip{padding-left:10px}
+    .ctl label{font-size:9px}
+    #reset{padding:10px 14px;font-size:12px}
+    #hint{font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<div id="grain"></div>
+
+<header id="hud" class="glass">
+  <div class="ctl">
+    <div class="row"><label for="gSlider">Gravedad</label><output id="gVal" for="gSlider">22</output></div>
+    <input id="gSlider" type="range" min="4" max="40" step="0.5" value="22" aria-label="Gravedad">
+  </div>
+  <div class="ctl">
+    <div class="row"><label for="eSlider">Emisión</label><output id="eVal" for="eSlider">120/s</output></div>
+    <input id="eSlider" type="range" min="10" max="240" step="5" value="120" aria-label="Velocidad de emisión en granos por segundo">
+  </div>
+  <div id="chip">
+    <span class="lbl"><i id="dot" class="dot live"></i>activos</span>
+    <span class="num"><b id="cnt">0</b> <span class="cap">/ 1200</span></span>
+  </div>
+</header>
+
+<button id="reset" class="glass" aria-label="Reiniciar caída">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+  </svg>
+  Reiniciar caída
+</button>
+
+<div id="hint">Arrastra la <b>esfera central</b> para empujar la arena · arrastra el fondo para orbitar</div>
+
+<div id="loader"><div class="dots"><i></i><i></i><i></i></div><p>Cargando simulación</p></div>
+
+<div id="err" hidden>
+  <div class="card glass">
+    <h2>No se pudo iniciar la simulación</h2>
+    <p id="errmsg"></p>
+    <button id="retry">Reintentar</button>
+  </div>
+</div>
+
+<noscript><div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#9fb0c3;font-size:13px">Esta simulación necesita JavaScript.</div></noscript>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+const $ = s => document.querySelector(s);
+const loader = $('#loader'), errBox = $('#err');
+function fail(msg){ loader.classList.add('gone'); errBox.hidden = false; $('#errmsg').textContent = msg; }
+$('#retry').addEventListener('click', () => location.reload());
+
+let THREE, OrbitControls;
+try{
+  THREE = await import('three');
+  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+}catch(e){
+  fail('No se pudo cargar Three.js desde el CDN. Comprueba tu conexión a internet y reintenta.');
+  throw e;
+}
+try{ main(); }catch(e){
+  console.error(e);
+  fail('Tu navegador no pudo iniciar WebGL. Prueba con Chrome actualizado o activa la aceleración por hardware.');
+}
+
+function main(){
+/* ═══════════ Constantes del solver ═══════════ */
+const MAX = 1200;            // granos máximos
+const R = 0.28;              // radio de grano
+const D = R * 2, D2 = D * D; // diámetro = tamaño de celda
+const A = 13;                // semilado interior de la plataforma
+const SR = 3.0;              // radio de la esfera-obstáculo central
+const SUB = 6;               // sub-pasos de integración por frame
+const REST = 0.06, MU = 0.55;            // restitución y fricción grano-grano
+const FLOOR_E = 0.10, FLOOR_MU = 0.62;   // suelo
+const WALL_E = 0.18;                     // paredes
+const SPH_E = 0.12, SPH_MU = 0.34;       // esfera central
+const POS_P = 0.8, SLOP = 0.001;         // corrección posicional
+const LIMIT = A - SR - 0.05;             // límite de arrastre de la esfera
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SHADOW = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+
+/* Obstáculos flotantes que interceptan y desvían la caída */
+const SPIN_Y = 11.5, SPIN_TIP_Y = 10.9, SPIN_L = 2.7, SPIN_R = 0.2;
+const SPIN_W = 1.0;          // rad/s del molino (transfiere momento a los granos)
+const HUB_R = 0.45;
+const TAU3 = 2.0943951023931953; // 120°
+const DFL = [                // esferas deflectoras estáticas
+  { x: -2.4, y: 7.7, z:  1.6, r: 0.90 },
+  { x:  2.3, y: 7.4, z: -1.7, r: 0.75 }
+];
+const RODS = [               // rampas inclinadas (cápsulas): el grano resbala y sale desviado
+  { ax: -0.15, ay: 9.55, az: 0.0, bx: -3.1, by: 8.55, bz: 0.0, r: 0.2 },
+  { ax:  0.15, ay: 9.35, az: 0.4, bx:  3.1, by: 8.35, bz: 0.4, r: 0.2 }
+];
+
+/* Estado físico en Float32Array */
+const px = new Float32Array(MAX), py = new Float32Array(MAX), pz = new Float32Array(MAX);
+const vx = new Float32Array(MAX), vy = new Float32Array(MAX), vz = new Float32Array(MAX);
+const cX = new Int16Array(MAX), cY = new Int16Array(MAX), cZ = new Int16Array(MAX);
+const TB = 8192, TM = TB - 1;
+const heads = new Int32Array(TB), nxt = new Int32Array(MAX);
+const armX = new Float32Array(3), armZ = new Float32Array(3);
+let count = 0, debt = 0, grav = 22, rate = 120, theta = 0;
+let sphX = 0, sphZ = 0, prevX = 0, prevZ = 0, targetX = 0, targetZ = 0;
+
+/* ═══════════ Renderizador y escena ═══════════ */
+const canvas = $('#scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0d13);
+scene.fog = new THREE.FogExp2(0x0a0d13, 0.011);
+
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 400);
+
+/* Entorno procedural (reflejos suaves, sin archivos externos) */
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(60, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0x1c2431, side: THREE.BackSide })));
+  const panel = (w, h, c, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
+  };
+  panel(18, 12, new THREE.Color().setRGB(5.5, 4.6, 3.4), 24, 26, 14);   // clave cálida
+  panel(16, 10, new THREE.Color().setRGB(0.7, 1.3, 2.6), -26, 14, -20); // borde frío
+  panel(30, 30, new THREE.Color().setRGB(0.42, 0.30, 0.20), 0, -22, 0); // rebote cálido
+  scene.environment = pmrem.fromScene(env, 0.06).texture;
+  pmrem.dispose();
+  env.traverse(o => { if(o.isMesh){ o.geometry.dispose(); o.material.dispose(); } });
+}
+
+/* ═══════════ Iluminación ═══════════ */
+scene.add(new THREE.HemisphereLight(0xbdd2ff, 0x33241a, 0.5));
+const sun = new THREE.DirectionalLight(0xffe2bd, 2.4);
+sun.position.set(14, 22, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(SHADOW, SHADOW);
+Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 5, far: 60 });
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0x6f87c8, 0.7); // relleno trasera fría
+fill.position.set(-12, 10, -16);
+scene.add(fill);
+const ember = new THREE.PointLight(0xcf6a3e, 22, 34, 2); // brasa terracota a ras de suelo
+ember.position.set(-7, 2.6, 7);
+scene.add(ember);
+
+/* ═══════════ Suelo, plataforma y bordes ═══════════ */
+const ground = new THREE.Mesh(new THREE.CircleGeometry(140, 48),
+  new THREE.MeshStandardMaterial({ color: 0x0a0d13, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.6; ground.receiveShadow = true;
+scene.add(ground);
+
+{ // halo cálido procedural bajo la plataforma
+  const gc = document.createElement('canvas'); gc.width = gc.height = 256;
+  const g2 = gc.getContext('2d');
+  const rad = g2.createRadialGradient(128, 128, 10, 128, 128, 128);
+  rad.addColorStop(0, 'rgba(207,106,62,0.20)');
+  rad.addColorStop(0.55, 'rgba(94,118,141,0.07)');
+  rad.addColorStop(1, 'rgba(0,0,0,0)');
+  g2.fillStyle = rad; g2.fillRect(0, 0, 256, 256);
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(64, 64),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.rotation.x = -Math.PI / 2; halo.position.y = -0.58;
+  scene.add(halo);
+}
+
+const plat = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.6, 27.2),
+  new THREE.MeshStandardMaterial({ color: 0x151a23, roughness: 0.92, metalness: 0.08, envMapIntensity: 0.25 }));
+plat.position.y = -0.3; plat.receiveShadow = true;
+scene.add(plat);
+
+const grid = new THREE.GridHelper(26, 26, 0x3d4c63, 0x242e40);
+grid.position.y = 0.02; grid.material.transparent = true; grid.material.opacity = 0.32;
+scene.add(grid);
+
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c2330, roughness: 0.8, metalness: 0.15, envMapIntensity: 0.35 });
+const stripMat = new THREE.MeshStandardMaterial({ color: 0x241610, emissive: 0xcf6a3e, emissiveIntensity: 1.5, roughness: 0.5 });
+{
+  const WL = 27.2, WT = 0.6, WH = 1.8, off = A + WT / 2;
+  [[WT, WH, WL, off, 0], [WT, WH, WL, -off, 0], [WL, WH, WT, 0, off], [WL, WH, WT, 0, -off]]
+  .forEach(([w, h, d, x, z]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    m.position.set(x, WH / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+    const s = new THREE.Mesh(new THREE.BoxGeometry(w === WT ? 0.1 : w, 0.05, d === WT ? 0.1 : d), stripMat);
+    s.position.set(x, WH + 0.03, z); scene.add(s);
+  });
+}
+
+/* ═══════════ Esfera central + aro indicador ═══════════ */
+const sphMat = new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.32, metalness: 0.45,
+  envMapIntensity: 0.85, emissive: 0x5e768d, emissiveIntensity: 0 });
+const sphMesh = new THREE.Mesh(new THREE.SphereGeometry(SR, 48, 32), sphMat);
+sphMesh.castShadow = sphMesh.receiveShadow = true;
+sphMesh.position.set(0, SR, 0);
+scene.add(sphMesh);
+
+const ringGroup = new THREE.Group();
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xcf6a3e, transparent: true, opacity: 0.3,
+  side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+const ring1 = new THREE.Mesh(new THREE.RingGeometry(SR + 0.30, SR + 0.52, 72), ringMat);
+const ring2Mat = ringMat.clone(); ring2Mat.opacity = 0.12;
+const ring2 = new THREE.Mesh(new THREE.RingGeometry(SR + 0.72, SR + 0.78, 72), ring2Mat);
+ring1.rotation.x = ring2.rotation.x = -Math.PI / 2;
+ring1.position.y = 0.035; ring2.position.y = 0.03;
+ring1.renderOrder = ring2.renderOrder = 2;
+ringGroup.add(ring1, ring2);
+scene.add(ringGroup);
+
+/* ═══════════ Obstáculos desviadores (visuales) ═══════════ */
+const obstMat = new THREE.MeshStandardMaterial({ color: 0x3a4757, roughness: 0.35, metalness: 0.6, envMapIntensity: 0.7 });
+const orbMat  = new THREE.MeshStandardMaterial({ color: 0x33405a, roughness: 0.30, metalness: 0.5,
+  envMapIntensity: 0.8, emissive: 0x5e768d, emissiveIntensity: 0.06 });
+const glowSand = new THREE.MeshStandardMaterial({ color: 0x2a2214, emissive: 0xe6c17a, emissiveIntensity: 1.3, roughness: 0.5 });
+
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
+function placeCapsule(mesh, ax, ay, az, bx, by, bz){
+  _a.set(ax, ay, az); _b.set(bx, by, bz); _d.subVectors(_b, _a);
+  mesh.position.copy(_a).addScaledVector(_d, 0.5);
+  mesh.quaternion.setFromUnitVectors(UP, _d.normalize());
+}
+function addCollar(x, y, z, dir, radius, mat){
+  const t = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 8, 28), mat);
+  t.position.set(x, y, z);
+  t.quaternion.setFromUnitVectors(FWD, dir);
+  t.castShadow = true; scene.add(t); return t;
+}
+
+/* Molino giratorio de 3 brazos inclinados: bate y lanza los granos tangencialmente */
+const segLen = Math.hypot(SPIN_L, SPIN_Y - SPIN_TIP_Y);
+const TIP_F = 0.15 / segLen;
+const armGeo = new THREE.CapsuleGeometry(SPIN_R, segLen, 4, 12);
+const tipGeo = new THREE.SphereGeometry(0.09, 10, 8);
+const armMeshes = [], tipMeshes = [];
+for(let k = 0; k < 3; k++){
+  const m = new THREE.Mesh(armGeo, obstMat);
+  m.castShadow = m.receiveShadow = true; scene.add(m); armMeshes.push(m);
+  const tp = new THREE.Mesh(tipGeo, stripMat); scene.add(tp); tipMeshes.push(tp);
+}
+const hub = new THREE.Mesh(new THREE.SphereGeometry(HUB_R, 24, 16), obstMat);
+hub.position.set(0, SPIN_Y, 0); hub.castShadow = hub.receiveShadow = true;
+scene.add(hub);
+addCollar(0, SPIN_Y, 0, UP, HUB_R + 0.03, glowSand);
+
+/* Rampas inclinadas estáticas */
+for(const o of RODS){
+  const len = Math.hypot(o.bx - o.ax, o.by - o.ay, o.bz - o.az);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(o.r, len, 4, 12), obstMat);
+  m.castShadow = m.receiveShadow = true;
+  placeCapsule(m, o.ax, o.ay, o.az, o.bx, o.by, o.bz);
+  scene.add(m);
+  _d.set(o.bx - o.ax, o.by - o.ay, o.bz - o.az).normalize();
+  addCollar((o.ax + o.bx) / 2, (o.ay + o.by) / 2, (o.az + o.bz) / 2, _d, o.r + 0.04, glowSand);
+}
+
+/* Esferas deflectoras flotantes */
+for(const o of DFL){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(o.r, 32, 20), orbMat);
+  m.position.set(o.x, o.y, o.z); m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  addCollar(o.x, o.y, o.z, UP, o.r + 0.03, stripMat);
+}
+
+/* ═══════════ Granos (InstancedMesh) ═══════════ */
+const inst = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(R, 12, 8),
+  new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0.06, envMapIntensity: 0.5 }),
+  MAX);
+inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+inst.castShadow = inst.receiveShadow = true;
+inst.frustumCulled = false;
+const mArr = inst.instanceMatrix.array;
+for(let i = 0; i < MAX; i++){ const b = i * 16; mArr[b] = 1; mArr[b + 5] = 1; mArr[b + 10] = 1; mArr[b + 15] = 1; }
+const palette = [new THREE.Color(0x5e768d), new THREE.Color(0xe6c17a), new THREE.Color(0xcf6a3e)];
+for(let i = 0; i < MAX; i++) inst.setColorAt(i, palette[i % 3]); // colores intercalados fijos por índice
+inst.instanceColor.needsUpdate = true;
+inst.count = 0;
+scene.add(inst);
+
+/* ═══════════ Atmósfera: cúpula degradada + motas ═══════════ */
+const bgDome = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `varying vec3 vP;
+    void main(){
+      float h = normalize(vP).y;
+      vec3 c = mix(vec3(0.030,0.035,0.050), vec3(0.055,0.070,0.100), smoothstep(-0.6, 0.05, h));
+      c = mix(c, vec3(0.100,0.130,0.190), smoothstep(0.05, 0.7, h));
+      c += vec3(0.32,0.17,0.08) * exp(-abs(h - 0.03) * 9.0) * 0.35;
+      gl_FragColor = vec4(c, 1.0);
+    }`
+}));
+bgDome.renderOrder = -1;
+scene.add(bgDome);
+
+const dust = (() => {
+  const N = 150, dp = new Float32Array(N * 3), dc = new Float32Array(N * 3);
+  for(let i = 0; i < N; i++){
+    dp[i*3] = (Math.random() - .5) * 44; dp[i*3+1] = Math.random() * 17 + 0.4; dp[i*3+2] = (Math.random() - .5) * 44;
+    const r = Math.random(), c = r < 0.6 ? palette[0] : (r < 0.85 ? palette[1] : palette[2]);
+    dc[i*3] = c.r * .8; dc[i*3+1] = c.g * .8; dc[i*3+2] = c.b * .8;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(dc, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.1, vertexColors: true, transparent: true,
+    opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  scene.add(p); return p;
+})();
+
+/* ═══════════ Cámara orbital ═══════════ */
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.minDistance = 9; controls.maxDistance = 70;
+controls.maxPolarAngle = 1.45; controls.minPolarAngle = 0.1;
+controls.target.set(0, 2.4, 0);
+controls.autoRotate = false; controls.autoRotateSpeed = -0.4;
+
+const aspect0 = innerWidth / innerHeight;
+const camFrom = new THREE.Vector3(30, 24, 34);
+const camTo = new THREE.Vector3(15.5, 11.5, 19.5).multiplyScalar(aspect0 < 0.8 ? 1.55 : (aspect0 < 1.15 ? 1.15 : 1));
+camera.fov = aspect0 < 0.8 ? 58 : (aspect0 < 1.15 ? 50 : 46);
+camera.updateProjectionMatrix();
+camera.position.copy(REDUCED ? camTo : camFrom);
+camera.lookAt(controls.target);
+
+function onResize(){
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 0.8 ? 58 : (camera.aspect < 1.15 ? 50 : 46);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize);
+
+/* ═══════════ Solver: hashing espacial + contactos ═══════════ */
+const hash = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & TM;
+
+function buildHash(){
+  heads.fill(-1);
+  const inv = 1 / D;
+  for(let i = 0; i < count; i++){
+    const x = Math.floor(px[i] * inv), y = Math.floor(py[i] * inv), z = Math.floor(pz[i] * inv);
+    cX[i] = x; cY[i] = y; cZ[i] = z;
+    const h = hash(x, y, z);
+    nxt[i] = heads[h]; heads[h] = i;
+  }
+}
+
+function collide(h){
+  const gdt = grav * h;
+  for(let i = 0; i < count; i++){
+    const xi = cX[i], yi = cY[i], zi = cZ[i];
+    for(let dz = -1; dz <= 1; dz++)
+    for(let dy = -1; dy <= 1; dy++)
+    for(let dx = -1; dx <= 1; dx++){
+      const nx = xi + dx, ny = yi + dy, nz = zi + dz;
+      let j = heads[hash(nx, ny, nz)];
+      while(j !== -1){
+        if(j > i && cX[j] === nx && cY[j] === ny && cZ[j] === nz){
+          const ddx = px[j] - px[i], ddy = py[j] - py[i], ddz = pz[j] - pz[i];
+          const d2 = ddx*ddx + ddy*ddy + ddz*ddz;
+          if(d2 < D2){
+            if(d2 > 1e-12){
+              const dist = Math.sqrt(d2), invd = 1 / dist;
+              const nX = ddx * invd, nY = ddy * invd, nZ = ddz * invd;
+              // corrección posicional (sin superposición)
+              const ov = D - dist - SLOP;
+              if(ov > 0){
+                const corr = ov * POS_P * 0.5;
+                px[i] -= nX * corr; py[i] -= nY * corr; pz[i] -= nZ * corr;
+                px[j] += nX * corr; py[j] += nY * corr; pz[j] += nZ * corr;
+              }
+              // impulso normal inelástico
+              const rvx = vx[j] - vx[i], rvy = vy[j] - vy[i], rvz = vz[j] - vz[i];
+              const vn = rvx*nX + rvy*nY + rvz*nZ;
+              let jn = 0;
+              if(vn < 0){
+                jn = -(1 + REST) * vn * 0.5;
+                vx[i] -= jn*nX; vy[i] -= jn*nY; vz[i] -= jn*nZ;
+                vx[j] += jn*nX; vy[j] += jn*nY; vz[j] += jn*nZ;
+              }
+              // fricción tangencial (Coulomb aprox. → ángulo de reposo)
+              const tvx = rvx - vn*nX, tvy = rvy - vn*nY, tvz = rvz - vn*nZ;
+              const tl2 = tvx*tvx + tvy*tvy + tvz*tvz;
+              if(tl2 > 1e-10){
+                const tl = Math.sqrt(tl2);
+                const s = Math.min(MU * (jn + gdt * 0.7), tl * 0.5) / tl;
+                vx[i] += tvx*s; vy[i] += tvy*s; vz[i] += tvz*s;
+                vx[j] -= tvx*s; vy[j] -= tvy*s; vz[j] -= tvz*s;
+              }
+            }else{ pz[j] += 0.013; px[j] += 0.007; } // coincidencia exacta: separar
+          }
+        }
+        j = nxt[j];
+      }
+    }
+  }
+}
+
+/* Contacto contra esfera cinemática (masa infinita, transfiere momento) */
+function sphereCollide(i, sx, sy, sz, sr, e, mu, gdt, svx, svz){
+  const dx = px[i] - sx, dy = py[i] - sy, dz = pz[i] - sz;
+  const rr = sr + R, d2 = dx*dx + dy*dy + dz*dz;
+  if(d2 >= rr*rr) return;
+  const dist = Math.sqrt(Math.max(d2, 1e-12)), invd = 1 / dist;
+  const nx = dx * invd, ny = dy * invd, nz = dz * invd;
+  px[i] = sx + nx * rr; py[i] = sy + ny * rr; pz[i] = sz + nz * rr;
+  const rvx = vx[i] - svx, rvy = vy[i], rvz = vz[i] - svz;
+  const vn = rvx*nx + rvy*ny + rvz*nz;
+  let jn = 0;
+  if(vn < 0){ jn = -(1 + e) * vn; vx[i] += jn*nx; vy[i] += jn*ny; vz[i] += jn*nz; }
+  const tvx = rvx - vn*nx, tvy = rvy - vn*ny, tvz = rvz - vn*nz;
+  const tl2 = tvx*tvx + tvy*tvy + tvz*tvz;
+  if(tl2 > 1e-10){
+    const tl = Math.sqrt(tl2);
+    const s = Math.min(mu * (jn + gdt), tl) / tl;
+    vx[i] -= tvx*s; vy[i] -= tvy*s; vz[i] -= tvz*s;
+  }
+}
+
+/* Contacto contra cápsula (segmento + radio). `spin` = velocidad angular alrededor del eje Y:
+   la superficie en el punto de contacto q se mueve a spin·(-qz, 0, qx). */
+function capsuleCollide(i, ax, ay, az, bx, by, bz, cr, e, mu, gdt, spin){
+  const abx = bx - ax, aby = by - ay, abz = bz - az;
+  const apx = px[i] - ax, apy = py[i] - ay, apz = pz[i] - az;
+  let t = (apx*abx + apy*aby + apz*abz) / (abx*abx + aby*aby + abz*abz);
+  t = t < 0 ? 0 : (t > 1 ? 1 : t);
+  const qx = ax + abx * t, qy = ay + aby * t, qz = az + abz * t;
+  const dx = px[i] - qx, dy = py[i] - qy, dz = pz[i] - qz;
+  const rr = cr + R, d2 = dx*dx + dy*dy + dz*dz;
+  if(d2 >= rr*rr) return;
+  const dist = Math.sqrt(Math.max(d2, 1e-12)), invd = 1 / dist;
+  const nx = dx * invd, ny = dy * invd, nz = dz * invd;
+  px[i] = qx + nx * rr; py[i] = qy + ny * rr; pz[i] = qz + nz * rr;
+  const svx = -spin * qz, svz = spin * qx;
+  const rvx = vx[i] - svx, rvy = vy[i], rvz = vz[i] - svz;
+  const vn = rvx*nx + rvy*ny + rvz*nz;
+  let jn = 0;
+  if(vn < 0){ jn = -(1 + e) * vn; vx[i] += jn*nx; vy[i] += jn*ny; vz[i] += jn*nz; }
+  const tvx = rvx - vn*nx, tvy = rvy - vn*ny, tvz = rvz - vn*nz;
+  const tl2 = tvx*tvx + tvy*tvy + tvz*tvz;
+  if(tl2 > 1e-10){
+    const tl = Math.sqrt(tl2);
+    const s = Math.min(mu * (jn + gdt), tl) / tl;
+    vx[i] -= tvx*s; vy[i] -= tvy*s; vz[i] -= tvz*s;
+  }
+}
+
+function bounds(h, sx, sz, svx, svz){
+  const gdt = grav * h, lim = A - R;
+  for(let i = 0; i < count; i++){
+    // suelo con fricción
+    if(py[i] < R){
+      py[i] = R;
+      if(vy[i] < 0){
+        const jn = -(1 + FLOOR_E) * vy[i];
+        vy[i] += jn;
+        const s2 = vx[i]*vx[i] + vz[i]*vz[i];
+        if(s2 > 1e-10){
+          const s = Math.sqrt(s2);
+          const k = (s - Math.min(FLOOR_MU * (jn + gdt), s)) / s;
+          vx[i] *= k; vz[i] *= k;
+        }
+      }
+    }
+    // paredes contenedoras
+    if(px[i] > lim){ px[i] = lim; if(vx[i] > 0) vx[i] = -vx[i] * WALL_E; vy[i] *= .985; vz[i] *= .985; }
+    else if(px[i] < -lim){ px[i] = -lim; if(vx[i] < 0) vx[i] = -vx[i] * WALL_E; vy[i] *= .985; vz[i] *= .985; }
+    if(pz[i] > lim){ pz[i] = lim; if(vz[i] > 0) vz[i] = -vz[i] * WALL_E; vx[i] *= .985; vy[i] *= .985; }
+    else if(pz[i] < -lim){ pz[i] = -lim; if(vz[i] < 0) vz[i] = -vz[i] * WALL_E; vx[i] *= .985; vy[i] *= .985; }
+    // esfera central arrastrable
+    sphereCollide(i, sx, SR, sz, SR, SPH_E, SPH_MU, gdt, svx, svz);
+    // obstáculos flotantes (solo si el grano está a su altura: la pila asentada no gasta CPU)
+    if(py[i] > 5.8){
+      sphereCollide(i, 0, SPIN_Y, 0, HUB_R, 0.30, 0.35, gdt, 0, 0);
+      for(let d = 0; d < DFL.length; d++){
+        const o = DFL[d];
+        sphereCollide(i, o.x, o.y, o.z, o.r, 0.28, 0.30, gdt, 0, 0);
+      }
+      for(let r2 = 0; r2 < RODS.length; r2++){
+        const o = RODS[r2];
+        capsuleCollide(i, o.ax, o.ay, o.az, o.bx, o.by, o.bz, o.r, 0.25, 0.22, gdt, 0);
+      }
+      for(let k = 0; k < 3; k++){
+        capsuleCollide(i, 0, SPIN_Y, 0, armX[k], SPIN_TIP_Y, armZ[k], SPIN_R, 0.30, 0.42, gdt, SPIN_W);
+      }
+    }
+    // contención final garantizada
+    if(py[i] < R) py[i] = R;
+    if(px[i] > lim) px[i] = lim; else if(px[i] < -lim) px[i] = -lim;
+    if(pz[i] > lim) pz[i] = lim; else if(pz[i] < -lim) pz[i] = -lim;
+    // asentamiento: congela micro-creep en las dunas
+    if(vx[i]*vx[i] + vy[i]*vy[i] + vz[i]*vz[i] < 0.09){ vx[i] *= .92; vy[i] *= .92; vz[i] *= .92; }
+  }
+}
+
+function simulate(dt, theta0){
+  const h = dt / SUB, air = 1 - 0.08 * h;   // amortiguación aerodinámica
+  const sx0 = prevX, sz0 = prevZ, dxs = sphX - prevX, dzs = sphZ - prevZ;
+  const svx = dxs / dt, svz = dzs / dt;    // velocidad de la esfera este frame
+  for(let s = 1; s <= SUB; s++){
+    const t = s / SUB, sx = sx0 + dxs * t, sz = sz0 + dzs * t;
+    const th = theta0 + SPIN_W * dt * t;   // el molino avanza dentro de cada sub-paso
+    for(let k = 0; k < 3; k++){
+      const phi = th + k * TAU3;
+      armX[k] = SPIN_L * Math.cos(phi);
+      armZ[k] = SPIN_L * Math.sin(phi);
+    }
+    for(let i = 0; i < count; i++){
+      vy[i] -= grav * h;
+      vx[i] *= air; vy[i] *= air; vz[i] *= air;
+      px[i] += vx[i] * h; py[i] += vy[i] * h; pz[i] += vz[i] * h;
+    }
+    buildHash();
+    collide(h);
+    bounds(h, sx, sz, svx, svz);
+  }
+}
+
+function spawn(n){
+  for(let k = 0; k < n; k++){
+    const i = count++;
+    const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random());
+    px[i] = Math.cos(a) * rr; pz[i] = Math.sin(a) * rr;   // emisor invisible en (0, 15.5, 0)
+    py[i] = 15.5 + Math.random() * 0.9;
+    vx[i] = (Math.random() - .5) * 1.4; vy[i] = -2 - Math.random() * 2; vz[i] = (Math.random() - .5) * 1.4;
+  }
+}
+
+/* ═══════════ Arrastre de la esfera (raycasting) ═══════════ */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -SR);
+let dragging = false, dragId = -1, grabX = 0, grabZ = 0, hover = false;
+let interacted = false, sphGlow = 0, sphGlowTarget = 0, ringPulse = 0;
+const hint = $('#hint');
+
+const setNDC = e => { ndc.x = (e.clientX / innerWidth) * 2 - 1; ndc.y = -(e.clientY / innerHeight) * 2 + 1; };
+function planeHit(){ ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(dragPlane, hitP); }
+
+window.addEventListener('pointerdown', e => {
+  if(e.target !== canvas) return;
+  interacted = true; controls.autoRotate = false;
+  if(!e.isPrimary) return;
+  setNDC(e); ray.setFromCamera(ndc, camera);
+  if(ray.intersectObject(sphMesh, false).length){
+    e.stopPropagation(); e.preventDefault();      // pausa OrbitControls durante el arrastre
+    dragging = true; dragId = e.pointerId; controls.enabled = false;
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+    if(planeHit()){ grabX = sphX - hitP.x; grabZ = sphZ - hitP.z; } else { grabX = grabZ = 0; }
+    canvas.style.cursor = 'grabbing';
+    sphGlowTarget = 0.4;
+    hint.classList.add('hide');
+  }
+}, true);
+
+window.addEventListener('pointermove', e => {
+  if(dragging && e.pointerId === dragId){
+    setNDC(e);
+    if(planeHit()){
+      targetX = THREE.MathUtils.clamp(hitP.x + grabX, -LIMIT, LIMIT);
+      targetZ = THREE.MathUtils.clamp(hitP.z + grabZ, -LIMIT, LIMIT);
+    }
+  }else if(e.target === canvas && e.pointerType === 'mouse' && e.buttons === 0){
+    setNDC(e); ray.setFromCamera(ndc, camera);
+    const h = ray.intersectObject(sphMesh, false).length > 0;
+    if(h !== hover){ hover = h; canvas.style.cursor = h ? 'grab' : ''; sphGlowTarget = h ? 0.18 : 0; }
+  }
+});
+
+function endDrag(e){
+  if(dragging && e.pointerId === dragId){
+    dragging = false; dragId = -1; controls.enabled = true;
+    try{ canvas.releasePointerCapture(e.pointerId); }catch(_){}
+    canvas.style.cursor = hover ? 'grab' : '';
+    sphGlowTarget = hover ? 0.18 : 0;
+  }
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+window.addEventListener('blur', () => {
+  if(dragging){ dragging = false; dragId = -1; controls.enabled = true; canvas.style.cursor = ''; sphGlowTarget = 0; }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  fail('Se perdió el contexto WebGL. Recarga la página para continuar.');
+});
+
+/* ═══════════ Interfaz ═══════════ */
+function bindSlider(id, outId, fmt, set){
+  const el = $('#' + id), out = $('#' + outId), mn = +el.min, mx = +el.max;
+  const upd = () => {
+    const v = +el.value; set(v); out.textContent = fmt(v);
+    el.style.setProperty('--p', ((v - mn) / (mx - mn) * 100) + '%');
+  };
+  el.addEventListener('input', upd); upd();
+}
+bindSlider('gSlider', 'gVal', v => v % 1 ? v.toFixed(1) : String(v), v => grav = v);
+bindSlider('eSlider', 'eVal', v => v + '/s', v => rate = v);
+
+const resetBtn = $('#reset'), chip = $('#chip'), cntEl = $('#cnt'), dot = $('#dot');
+resetBtn.addEventListener('click', () => {
+  count = 0; debt = 0;                 // limpia los granos
+  targetX = 0; targetZ = 0;            // la esfera regresa deslizándose al centro
+  ringPulse = 1;
+  resetBtn.classList.remove('spin'); void resetBtn.offsetWidth; resetBtn.classList.add('spin');
+});
+setTimeout(() => hint.classList.add('hide'), 9000);
+
+/* ═══════════ Bucle único de animación ═══════════ */
+const clock = new THREE.Clock();
+let elapsed = 0, shown = -1, firstFrame = true, introT = REDUCED ? 1 : 0;
+
+function animate(){
+  requestAnimationFrame(animate);
+  let dt = clock.getDelta();
+  if(dt > 1 / 30) dt = 1 / 30;
+  if(dt <= 0) dt = 1 / 60;
+  elapsed += dt;
+
+  // la esfera persigue su objetivo con suavizado y velocidad limitada (momento estable)
+  prevX = sphX; prevZ = sphZ;
+  const k = 1 - Math.exp(-12 * dt);
+  let mx = (targetX - sphX) * k, mz = (targetZ - sphZ) * k;
+  const ml = Math.sqrt(mx*mx + mz*mz), ms = 28 * dt;
+  if(ml > ms){ const f = ms / ml; mx *= f; mz *= f; }
+  sphX += mx; sphZ += mz;
+
+  // el molino gira continuamente (también sin granos)
+  const theta0 = theta;
+  theta += SPIN_W * dt;
+
+  // emisión continua hasta 1200
+  if(count < MAX){
+    debt = Math.min(debt + rate * dt, 12);
+    const n = Math.min(Math.floor(debt), MAX - count);
+    if(n > 0){ debt -= n; spawn(n); }
+  }else debt = 0;
+
+  if(count > 0) simulate(dt, theta0);
+
+  // volcar posiciones al InstancedMesh (solo traslación)
+  for(let i = 0; i < count; i++){
+    const b = i * 16;
+    mArr[b + 12] = px[i]; mArr[b + 13] = py[i]; mArr[b + 14] = pz[i];
+  }
+  inst.count = count;
+  inst.instanceMatrix.needsUpdate = true;
+
+  // sincronizar brazos del molino con la física
+  for(let k = 0; k < 3; k++){
+    const phi = theta + k * TAU3;
+    const bx = SPIN_L * Math.cos(phi), bz = SPIN_L * Math.sin(phi);
+    placeCapsule(armMeshes[k], 0, SPIN_Y, 0, bx, SPIN_TIP_Y, bz);
+    tipMeshes[k].position.set(bx * (1 + TIP_F), SPIN_TIP_Y - 0.6 * TIP_F, bz * (1 + TIP_F));
+  }
+
+  // feedback visual
+  sphMesh.position.set(sphX, SR, sphZ);
+  ringGroup.position.set(sphX, 0, sphZ);
+  ringPulse = Math.max(0, ringPulse - dt * 1.4);
+  ringMat.opacity = (dragging ? 0.5 : 0.26) + 0.07 * Math.sin(elapsed * 2.1) + ringPulse * 0.4;
+  ring2Mat.opacity = (dragging ? 0.22 : 0.10) + ringPulse * 0.25;
+  const rs = 1 + 0.012 * Math.sin(elapsed * 1.7) + ringPulse * 0.05;
+  ringGroup.scale.set(rs, 1, rs);
+  sphGlow += (sphGlowTarget - sphGlow) * Math.min(1, dt * 8);
+  sphMat.emissiveIntensity = sphGlow;
+  stripMat.emissiveIntensity = 1.4 + 0.35 * Math.sin(elapsed * 0.9);
+  dust.rotation.y += dt * 0.012;
+  dust.position.y = 0.25 * Math.sin(elapsed * 0.22);
+
+  // entrada cinematográfica y órbita
+  if(introT < 1 && !interacted){
+    introT = Math.min(1, introT + dt / 1.9);
+    const e = 1 - Math.pow(1 - introT, 3);
+    camera.position.lerpVectors(camFrom, camTo, e);
+    camera.lookAt(controls.target);
+    if(introT >= 1 && !REDUCED) controls.autoRotate = true;
+  }else{
+    controls.update();
+  }
+
+  renderer.render(scene, camera);
+  if(firstFrame){ firstFrame = false; loader.classList.add('gone'); }
+
+  if(count !== shown){
+    shown = count;
+    cntEl.textContent = count;
+    chip.classList.toggle('full', count >= MAX);
+    dot.className = 'dot ' + (count >= MAX ? 'full' : 'live');
+  }
+}
+animate();
+}
+</script>
+</body>
+</html>

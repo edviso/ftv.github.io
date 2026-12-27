@@ -1,0 +1,1228 @@
+
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Analizador de Molienda de Café</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            graphite: {
+              950: '#0b0c0f',
+              900: '#121418',
+              850: '#181b20',
+              800: '#1f2329',
+              700: '#2d333b',
+            },
+            ambercoffee: {
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Estilos base y controles táctiles cómodos */
+    body {
+      background-color: #0b0c0f;
+      color: #f3f4f6;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input[type="range"] {
+      accent-color: #f59e0b;
+    }
+    canvas {
+      touch-action: none;
+    }
+    /* Scrollbar sutil en modo oscuro */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121418;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2d333b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #4b5563;
+    }
+  </style>
+</head>
+<body class="font-sans min-h-screen flex flex-col antialiased selection:bg-ambercoffee-500/30 selection:text-ambercoffee-400">
+
+  <!-- Barra superior -->
+  <header class="sticky top-0 z-30 bg-graphite-900/90 backdrop-blur border-b border-graphite-700/80">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-ambercoffee-500 to-ambercoffee-700 flex items-center justify-center shadow-lg shadow-ambercoffee-600/20">
+          <!-- Icono SVG minimalista de grano de café -->
+          <svg class="w-5 h-5 text-graphite-950" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C7.58 2 4 6.03 4 11c0 4.97 3.58 9 8 9s8-4.03 8-9c0-4.97-3.58-9-8-9zm0 16c-.62 0-1.22-.1-1.78-.29.66-1.46 1.78-3.03 1.78-6.71 0-3.21-.89-5.21-1.57-6.64A5.95 5.95 0 0 1 12 4c3.31 0 6 3.13 6 7s-2.69 7-6 7z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight text-white leading-tight">Analizador de Molienda</h1>
+          <p class="text-[11px] sm:text-xs text-gray-400">Medición de partículas y distribución en micras (µm)</p>
+        </div>
+      </div>
+
+      <!-- Botón rápido para cargar o tomar foto -->
+      <div class="flex items-center gap-2">
+        <button id="openGuideBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-graphite-800 hover:bg-graphite-700 active:scale-[0.98] text-gray-100 border border-graphite-700 text-xs sm:text-sm font-medium transition">
+          <svg class="w-4 h-4 text-ambercoffee-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+          <span>Procedimiento</span>
+        </button>
+        <label for="imageInput" class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-ambercoffee-600 hover:bg-ambercoffee-500 active:scale-[0.98] text-white text-xs sm:text-sm font-medium transition shadow-md shadow-ambercoffee-600/20">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <span class="hidden sm:inline">Subir / Tomar Foto</span>
+          <span class="sm:hidden">Foto</span>
+        </label>
+        <input id="imageInput" type="file" accept="image/*" capture="environment" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenedor principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 space-y-6">
+
+    <!-- Notificación / Toast sin alert() -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-xs px-4 py-3 rounded-xl bg-graphite-800 border border-ambercoffee-500/40 text-gray-100 text-sm shadow-2xl transition-all duration-300"></div>
+
+    <!-- Modal / Ventana emergente de Procedimiento paso a paso -->
+    <div id="guideModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+      <div id="guideModalCard" class="w-full max-w-xl max-h-[88vh] flex flex-col bg-graphite-900 border border-graphite-700 rounded-2xl shadow-2xl overflow-hidden">
+        <!-- Encabezado del modal -->
+        <div class="px-5 py-4 bg-graphite-850 border-b border-graphite-700/80 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-ambercoffee-600/20 border border-ambercoffee-500/40 flex items-center justify-center text-ambercoffee-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+              </svg>
+            </div>
+            <div>
+              <h2 id="guideModalTitle" class="text-sm sm:text-base font-semibold text-white">Procedimiento paso a paso</h2>
+              <p class="text-[11px] text-gray-400">Guía rápida para medir tu molienda con precisión</p>
+            </div>
+          </div>
+          <button id="closeGuideBtn" type="button" aria-label="Cerrar procedimiento" class="w-8 h-8 rounded-lg bg-graphite-800 hover:bg-graphite-700 text-gray-300 hover:text-white flex items-center justify-center transition">
+            ×
+          </button>
+        </div>
+
+        <!-- Lista de pasos -->
+        <div class="p-5 overflow-y-auto space-y-3.5 text-xs sm:text-sm text-gray-300 leading-relaxed">
+          <div class="flex gap-3 p-3 rounded-xl bg-graphite-850/90 border border-graphite-800">
+            <span class="w-6 h-6 rounded-full bg-ambercoffee-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+            <div>
+              <h3 class="font-semibold text-white">Prepara la página en blanco</h3>
+              <p class="text-gray-400 mt-0.5">Usa una hoja bond blanca mate (sin textura ni brillo). En una esquina, dibuja con regla y marcador negro (o imprime) un cuadrado exacto de <strong class="text-gray-200">1 cm × 1 cm (10 mm × 10 mm)</strong> como referencia de escala. Colócala bajo luz natural indirecta o una lámpara cenital para evitar sombras largas.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-3 p-3 rounded-xl bg-graphite-850/90 border border-graphite-800">
+            <span class="w-6 h-6 rounded-full bg-ambercoffee-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+            <div>
+              <h3 class="font-semibold text-white">Esparce la muestra de café</h3>
+              <p class="text-gray-400 mt-0.5">Toma una pizca muy pequeña (<strong class="text-gray-200">0.1 a 0.2 g</strong>, menos de media cucharadita) del centro de tu molienda. Déjala caer sobre el papel junto al cuadrado negro y separa los granos con un palillo o golpecitos suaves para que formen una sola capa sin tocarse ni encimarse.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-3 p-3 rounded-xl bg-graphite-850/90 border border-graphite-800">
+            <span class="w-6 h-6 rounded-full bg-ambercoffee-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+            <div>
+              <h3 class="font-semibold text-white">Toma la foto</h3>
+              <p class="text-gray-400 mt-0.5">Sostén el teléfono completamente paralelo a la hoja (<strong class="text-gray-200">a 90°, vista cenital</strong>). Usa temporizador de 2 segundos o apoya el teléfono para evitar fotos movidas. Asegúrate de que el cuadrado negro de 10 mm y la muestra salgan bien enfocados.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-3 p-3 rounded-xl bg-graphite-850/90 border border-graphite-800">
+            <span class="w-6 h-6 rounded-full bg-ambercoffee-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">4</span>
+            <div>
+              <h3 class="font-semibold text-white">Sube y calibra en la app</h3>
+              <p class="text-gray-400 mt-0.5">Carga la foto con el botón <strong class="text-gray-200">Subir / Tomar Foto</strong>, arrastra los dos puntos de calibración de borde a borde del cuadrado de 10 mm e indica la medida (<strong class="text-gray-200">10 mm</strong>).</p>
+            </div>
+          </div>
+
+          <div class="flex gap-3 p-3 rounded-xl bg-graphite-850/90 border border-graphite-800">
+            <span class="w-6 h-6 rounded-full bg-ambercoffee-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">5</span>
+            <div>
+              <h3 class="font-semibold text-white">Recorta y analiza</h3>
+              <p class="text-gray-400 mt-0.5">Opcionalmente selecciona el área de interés (<strong class="text-gray-200">ROI</strong>) sobre el café, ajusta el deslizador de umbral hasta que cada partícula quede bien definida frente al fondo blanco y pulsa <strong class="text-gray-200">Analizar Partículas</strong>.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-3 p-3 rounded-xl bg-graphite-850/90 border border-graphite-800">
+            <span class="w-6 h-6 rounded-full bg-ambercoffee-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">6</span>
+            <div>
+              <h3 class="font-semibold text-white">Guarda y compara tu molino</h3>
+              <p class="text-gray-400 mt-0.5">Descarta la primera pizca si cambiaste de ajuste en el molino, haz 2 o 3 fotos por ajuste y guarda los resultados para comparar el <strong class="text-gray-200">promedio en micras</strong>, el <strong class="text-gray-200">% de finos</strong> y qué tan estrecha es la campana del histograma.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pie del modal -->
+        <div class="px-5 py-3.5 bg-graphite-850 border-t border-graphite-700/80 flex justify-end">
+          <button id="okGuideBtn" type="button" class="px-5 py-2 rounded-xl bg-ambercoffee-600 hover:bg-ambercoffee-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold transition shadow-md shadow-ambercoffee-600/20">
+            Entendido
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grid principal: Lienzo + Controles -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Columna izquierda: Canvas interactivo (8 cols en desktop) -->
+      <section class="lg:col-span-8 flex flex-col gap-3">
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl overflow-hidden flex flex-col">
+
+          <!-- Barra de herramientas del Canvas -->
+          <div class="px-3 py-2.5 border-b border-graphite-700/80 flex flex-wrap items-center justify-between gap-2 bg-graphite-850">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="modeViewBtn" data-mode="view" class="tool-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-ambercoffee-600 text-white transition">
+                Vista
+              </button>
+              <button id="modeCalibBtn" data-mode="calibrate" class="tool-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-graphite-800 hover:bg-graphite-700 text-gray-200 border border-graphite-700 transition">
+                1. Calibrar Escala
+              </button>
+              <button id="modeRoiBtn" data-mode="roi" class="tool-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-graphite-800 hover:bg-graphite-700 text-gray-200 border border-graphite-700 transition">
+                2. Recortar ROI
+              </button>
+              <button id="clearRoiBtn" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-950/60 hover:bg-red-900/70 text-red-300 border border-red-800/60 transition">
+                Quitar ROI
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs text-gray-400">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="showOverlayToggle" type="checkbox" checked class="w-4 h-4 rounded accent-ambercoffee-500" />
+                <span>Ver máscara</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Instrucción contextual dinámica -->
+          <div id="modeHint" class="px-3 py-2 bg-graphite-900/80 border-b border-graphite-800 text-xs text-ambercoffee-400 flex items-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span id="modeHintText">Sube o toma una foto de tu café molido sobre papel blanco junto a una referencia negra (ej. cuadrado de 10 mm).</span>
+          </div>
+
+          <!-- Área del Canvas -->
+          <div id="canvasContainer" class="relative w-full min-h-[300px] sm:min-h-[420px] flex items-center justify-center bg-graphite-950 p-2 overflow-hidden">
+            <canvas id="mainCanvas" class="max-w-full max-h-[65vh] rounded-lg shadow-inner cursor-crosshair"></canvas>
+
+            <!-- Estado vacío -->
+            <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 pointer-events-none">
+              <div class="w-16 h-16 rounded-2xl bg-graphite-850 border border-graphite-700 flex items-center justify-center mb-3">
+                <svg class="w-8 h-8 text-ambercoffee-500/80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+              </div>
+              <p class="text-sm font-medium text-gray-200">Ninguna imagen cargada</p>
+              <p class="text-xs text-gray-400 mt-1 max-w-xs">Pulsa "Subir / Tomar Foto" para analizar una muestra real con luz uniforme y sin sombras fuertes.</p>
+            </div>
+          </div>
+
+          <!-- Barra de estado inferior del Canvas -->
+          <div class="px-3 py-2 bg-graphite-850 border-t border-graphite-700/80 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-gray-400">
+            <span id="imageMeta">Sin imagen</span>
+            <span id="scaleMeta" class="text-ambercoffee-400 font-medium">Escala: sin calibrar</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Columna derecha: Controles de calibración y segmentación (4 cols) -->
+      <section class="lg:col-span-4 flex flex-col gap-4">
+
+        <!-- Tarjeta de calibración -->
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Calibración de Escala</h2>
+            <span id="calibBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-graphite-800 text-gray-400 border border-graphite-700">Pendiente</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 items-end">
+            <div>
+              <label for="refMmInput" class="block text-xs text-gray-400 mb-1">Referencia real (mm)</label>
+              <input id="refMmInput" type="number" step="0.1" min="0.5" value="10" class="w-full px-3 py-2 rounded-xl bg-graphite-850 border border-graphite-700 text-sm text-white focus:outline-none focus:border-ambercoffee-500" />
+            </div>
+            <div>
+              <span class="block text-xs text-gray-400 mb-1">Distancia medida</span>
+              <div id="refPxDisplay" class="px-3 py-2 rounded-xl bg-graphite-950 border border-graphite-800 text-sm text-gray-300 font-mono">— px</div>
+            </div>
+          </div>
+          <p class="text-[11px] text-gray-400 leading-relaxed">
+            Activa <strong class="text-gray-200">1. Calibrar Escala</strong> y arrastra una línea sobre el ancho de tu cuadrado negro de referencia.
+          </p>
+        </div>
+
+        <!-- Tarjeta de segmentación y filtros -->
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-4 space-y-4">
+          <h2 class="text-sm font-semibold text-white">Segmentación y Filtros</h2>
+
+          <!-- Umbral de binarización -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="thresholdSlider" class="text-gray-300">Umbral (Contraste)</label>
+              <span id="thresholdVal" class="font-mono text-ambercoffee-400">130</span>
+            </div>
+            <input id="thresholdSlider" type="range" min="15" max="245" value="130" class="w-full h-2 bg-graphite-700 rounded-lg cursor-pointer" />
+            <p class="text-[11px] text-gray-500">Ajusta hasta cubrir bien los granos de café sin marcar sombras del papel.</p>
+          </div>
+
+          <!-- Tamaño mínimo de ruido -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="minPxSlider" class="text-gray-300">Ruido mínimo (píxeles)</label>
+              <span id="minPxVal" class="font-mono text-ambercoffee-400">4 px</span>
+            </div>
+            <input id="minPxSlider" type="range" min="1" max="50" value="4" class="w-full h-2 bg-graphite-700 rounded-lg cursor-pointer" />
+          </div>
+
+          <!-- Área máxima -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="maxPxSlider" class="text-gray-300">Área máxima (píxeles)</label>
+              <span id="maxPxVal" class="font-mono text-ambercoffee-400">5000 px</span>
+            </div>
+            <input id="maxPxSlider" type="range" min="200" max="25000" step="100" value="5000" class="w-full h-2 bg-graphite-700 rounded-lg cursor-pointer" />
+            <p class="text-[11px] text-gray-500">Útil para excluir el cuadrado negro de referencia si queda dentro del ROI.</p>
+          </div>
+
+          <!-- Botón analizar -->
+          <button id="analyzeBtn" class="w-full py-3 rounded-xl bg-gradient-to-r from-ambercoffee-600 to-ambercoffee-500 hover:from-ambercoffee-500 hover:to-ambercoffee-400 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-ambercoffee-600/20 transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none" disabled>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+            </svg>
+            Analizar Partículas
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Sección de Resultados y Métricas -->
+    <section id="resultsSection" class="space-y-4">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-3.5">
+          <p class="text-[11px] text-gray-400">Partículas</p>
+          <p id="statCount" class="text-xl font-bold text-white mt-1">—</p>
+        </div>
+        <div class="bg-graphite-900 border border-ambercoffee-500/40 rounded-2xl p-3.5">
+          <p class="text-[11px] text-ambercoffee-400">Promedio (µm)</p>
+          <p id="statMean" class="text-xl font-bold text-ambercoffee-400 mt-1">—</p>
+        </div>
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-3.5">
+          <p class="text-[11px] text-gray-400">Mediana (µm)</p>
+          <p id="statMedian" class="text-xl font-bold text-white mt-1">—</p>
+        </div>
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-3.5">
+          <p class="text-[11px] text-gray-400">Desv. Estándar</p>
+          <p id="statStd" class="text-xl font-bold text-white mt-1">—</p>
+        </div>
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-3.5">
+          <p class="text-[11px] text-gray-400">&lt; Promedio (Finos)</p>
+          <p id="statBelowMean" class="text-xl font-bold text-sky-400 mt-1">—</p>
+        </div>
+        <div class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-3.5">
+          <p class="text-[11px] text-gray-400">&gt; Promedio (Gruesos)</p>
+          <p id="statAboveMean" class="text-xl font-bold text-emerald-400 mt-1">—</p>
+        </div>
+      </div>
+
+      <!-- Indicadores absolutos + Histograma -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 bg-graphite-900 border border-graphite-700/80 rounded-2xl p-4 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-white">Histograma de Distribución (µm)</h2>
+            <div class="flex items-center gap-3 text-[11px] text-gray-400">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-ambercoffee-500 inline-block"></span> Frecuencia</span>
+              <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span> Promedio</span>
+            </div>
+          </div>
+          <div class="relative w-full h-56 sm:h-64 bg-graphite-950 rounded-xl border border-graphite-800 p-2">
+            <canvas id="histCanvas" class="w-full h-full"></canvas>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="px-3 py-2 rounded-xl bg-graphite-850 border border-graphite-800 flex items-center justify-between">
+              <span class="text-gray-400">Finos absolutos (&lt; 200 µm)</span>
+              <span id="statAbsFines" class="font-semibold text-sky-400">—</span>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-graphite-850 border border-graphite-800 flex items-center justify-between">
+              <span class="text-gray-400">Boulders (&gt; 1000 µm)</span>
+              <span id="statBoulders" class="font-semibold text-rose-400">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Guardar medición -->
+        <div class="lg:col-span-4 bg-graphite-900 border border-graphite-700/80 rounded-2xl p-4 flex flex-col gap-3 justify-between">
+          <div class="space-y-3">
+            <h2 class="text-sm font-semibold text-white">Guardar en Historial</h2>
+            <div>
+              <label for="saveLabel" class="block text-xs text-gray-400 mb-1">Etiqueta / Molino y ajuste</label>
+              <input id="saveLabel" type="text" placeholder="Ej. MAVO Wizard 2.0 - Clic 35" class="w-full px-3 py-2 rounded-xl bg-graphite-850 border border-graphite-700 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-ambercoffee-500" />
+            </div>
+            <div>
+              <label for="saveNotes" class="block text-xs text-gray-400 mb-1">Notas opcionales</label>
+              <textarea id="saveNotes" rows="3" placeholder="Café lavado, tueste medio, V60..." class="w-full px-3 py-2 rounded-xl bg-graphite-850 border border-graphite-700 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-ambercoffee-500 resize-none"></textarea>
+            </div>
+          </div>
+          <button id="saveBtn" class="w-full py-2.5 rounded-xl bg-graphite-800 hover:bg-ambercoffee-600 text-white font-medium text-sm border border-graphite-700 hover:border-ambercoffee-500 transition disabled:opacity-40 disabled:pointer-events-none" disabled>
+            Guardar Medición
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sección de Historial y Comparación -->
+    <section class="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Historial y Comparación</h2>
+          <p class="text-xs text-gray-400">Guardado localmente en tu navegador (localStorage).</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="exportJsonBtn" class="px-3 py-1.5 rounded-lg bg-graphite-800 hover:bg-graphite-700 border border-graphite-700 text-xs text-gray-200 transition">
+            Exportar JSON
+          </button>
+          <label for="importJsonInput" class="cursor-pointer px-3 py-1.5 rounded-lg bg-graphite-800 hover:bg-graphite-700 border border-graphite-700 text-xs text-gray-200 transition">
+            Importar JSON
+          </label>
+          <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="text-gray-400 border-b border-graphite-700/80">
+            <tr>
+              <th class="py-2.5 pr-3 font-medium">Etiqueta</th>
+              <th class="py-2.5 px-2 font-medium">Fecha</th>
+              <th class="py-2.5 px-2 font-medium text-right">N</th>
+              <th class="py-2.5 px-2 font-medium text-right">Prom. (µm)</th>
+              <th class="py-2.5 px-2 font-medium text-right">Mediana</th>
+              <th class="py-2.5 px-2 font-medium text-right">DE</th>
+              <th class="py-2.5 px-2 font-medium text-right">&lt; Prom.</th>
+              <th class="py-2.5 px-2 font-medium text-right">&gt; Prom.</th>
+              <th class="py-2.5 px-2 font-medium text-right">&lt;200 µm</th>
+              <th class="py-2.5 pl-2 font-medium text-right">Acción</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody" class="divide-y divide-graphite-800 text-gray-200">
+            <tr>
+              <td colspan="10" class="py-6 text-center text-gray-500">Aún no hay mediciones guardadas.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="py-5 text-center text-xs text-gray-500 border-t border-graphite-800/80 mt-4">
+    Analizador de Molienda de Café · Procesamiento 100% local en tu navegador
+  </footer>
+
+  <script>
+    /**
+     * Analizador de Molienda de Café
+     * Procesamiento de imagen en JavaScript puro:
+     * - Escala de grises y umbralización en tiempo real
+     * - Calibración de escala por 2 puntos (px -> µm)
+     * - Recorte de Región de Interés (ROI)
+     * - Detección de partículas mediante componentes conexos iterativo (BFS / Flood-Fill)
+     * - Histograma interactivo y persistencia en localStorage + JSON
+     */
+
+    const STORAGE_KEY = 'analizador_molienda_historial_v1';
+
+    // Estado global de la aplicación
+    const state = {
+      img: null,
+      imgWidth: 0,
+      imgHeight: 0,
+      mode: 'view', // 'view' | 'calibrate' | 'roi'
+      calibLine: null, // { x1, y1, x2, y2 } en coordenadas reales de la imagen
+      pxPerUm: null, // píxeles por micra
+      roi: null, // { x, y, w, h } en coordenadas reales de la imagen
+      isDragging: false,
+      dragStart: null,
+      grayData: null, // Uint8Array en escala de grises
+      lastResults: null,
+      history: []
+    };
+
+    // Referencias del DOM
+    const el = {
+      imageInput: document.getElementById('imageInput'),
+      mainCanvas: document.getElementById('mainCanvas'),
+      emptyState: document.getElementById('emptyState'),
+      imageMeta: document.getElementById('imageMeta'),
+      scaleMeta: document.getElementById('scaleMeta'),
+      calibBadge: document.getElementById('calibBadge'),
+      refMmInput: document.getElementById('refMmInput'),
+      refPxDisplay: document.getElementById('refPxDisplay'),
+      modeHintText: document.getElementById('modeHintText'),
+      clearRoiBtn: document.getElementById('clearRoiBtn'),
+      showOverlayToggle: document.getElementById('showOverlayToggle'),
+      thresholdSlider: document.getElementById('thresholdSlider'),
+      thresholdVal: document.getElementById('thresholdVal'),
+      minPxSlider: document.getElementById('minPxSlider'),
+      minPxVal: document.getElementById('minPxVal'),
+      maxPxSlider: document.getElementById('maxPxSlider'),
+      maxPxVal: document.getElementById('maxPxVal'),
+      analyzeBtn: document.getElementById('analyzeBtn'),
+      statCount: document.getElementById('statCount'),
+      statMean: document.getElementById('statMean'),
+      statMedian: document.getElementById('statMedian'),
+      statStd: document.getElementById('statStd'),
+      statBelowMean: document.getElementById('statBelowMean'),
+      statAboveMean: document.getElementById('statAboveMean'),
+      statAbsFines: document.getElementById('statAbsFines'),
+      statBoulders: document.getElementById('statBoulders'),
+      histCanvas: document.getElementById('histCanvas'),
+      saveLabel: document.getElementById('saveLabel'),
+      saveNotes: document.getElementById('saveNotes'),
+      saveBtn: document.getElementById('saveBtn'),
+      historyBody: document.getElementById('historyBody'),
+      exportJsonBtn: document.getElementById('exportJsonBtn'),
+      importJsonInput: document.getElementById('importJsonInput'),
+      toast: document.getElementById('toast'),
+      toolBtns: document.querySelectorAll('.tool-btn'),
+      openGuideBtn: document.getElementById('openGuideBtn'),
+      guideModal: document.getElementById('guideModal'),
+      closeGuideBtn: document.getElementById('closeGuideBtn'),
+      okGuideBtn: document.getElementById('okGuideBtn')
+    };
+
+    const ctx = el.mainCanvas.getContext('2d');
+    const histCtx = el.histCanvas.getContext('2d');
+
+    // Canvas auxiliar fuera de pantalla para procesar la imagen original sin overlays
+    const offCanvas = document.createElement('canvas');
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+    let toastTimer = null;
+    function showToast(msg, duration = 2800) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toast.classList.add('hidden');
+      }, duration);
+    }
+
+    // Cambiar modo de interacción en el Canvas
+    function setMode(mode) {
+      state.mode = mode;
+      el.toolBtns.forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        if (active) {
+          btn.classList.add('bg-ambercoffee-600', 'text-white');
+          btn.classList.remove('bg-graphite-800', 'text-gray-200', 'border', 'border-graphite-700');
+        } else {
+          btn.classList.remove('bg-ambercoffee-600', 'text-white');
+          btn.classList.add('bg-graphite-800', 'text-gray-200', 'border', 'border-graphite-700');
+        }
+      });
+
+      const hints = {
+        view: 'Modo vista: ajusta el umbral para previsualizar las partículas detectadas en color ámbar.',
+        calibrate: 'Arrastra una línea recta de extremo a extremo sobre tu referencia negra (ej. 10 mm).',
+        roi: 'Arrastra un rectángulo para definir la región de interés (ROI) excluyendo la referencia negra y bordes.'
+      };
+      el.modeHintText.textContent = hints[mode] || hints.view;
+      renderCanvas();
+    }
+
+    el.toolBtns.forEach(btn => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    el.clearRoiBtn.addEventListener('click', () => {
+      state.roi = null;
+      el.clearRoiBtn.classList.add('hidden');
+      renderCanvas();
+      showToast('Región de interés eliminada');
+    });
+
+    // Carga de imagen (se redimensiona si es demasiado grande para mantener fluidez móvil)
+    el.imageInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1400; // Equilibrio óptimo entre precisión y velocidad en JS puro
+          let w = img.naturalWidth;
+          let h = img.naturalHeight;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+
+          state.img = img;
+          state.imgWidth = w;
+          state.imgHeight = h;
+          state.calibLine = null;
+          state.pxPerUm = null;
+          state.roi = null;
+          state.lastResults = null;
+          el.clearRoiBtn.classList.add('hidden');
+          el.saveBtn.disabled = true;
+
+          offCanvas.width = w;
+          offCanvas.height = h;
+          offCtx.drawImage(img, 0, 0, w, h);
+
+          el.mainCanvas.width = w;
+          el.mainCanvas.height = h;
+          el.emptyState.classList.add('hidden');
+          el.imageMeta.textContent = `${w} × ${h} px`;
+          updateScaleUI();
+
+          computeGrayscale();
+          el.analyzeBtn.disabled = false;
+          setMode('calibrate');
+          renderCanvas();
+          showToast('Imagen cargada. Paso 1: calibra la escala.');
+        };
+        img.onerror = () => showToast('No se pudo cargar la imagen seleccionada.');
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Precalcular imagen en escala de grises
+    function computeGrayscale() {
+      const imgData = offCtx.getImageData(0, 0, state.imgWidth, state.imgHeight);
+      const data = imgData.data;
+      const gray = new Uint8Array(state.imgWidth * state.imgHeight);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        // Luminancia perceptual estándar
+        gray[p] = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) | 0;
+      }
+      state.grayData = gray;
+    }
+
+    // Convertir coordenadas de puntero/táctil al espacio real del Canvas
+    function getCanvasCoords(e) {
+      const rect = el.mainCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const scaleX = el.mainCanvas.width / rect.width;
+      const scaleY = el.mainCanvas.height / rect.height;
+      return {
+        x: Math.max(0, Math.min(state.imgWidth, (clientX - rect.left) * scaleX)),
+        y: Math.max(0, Math.min(state.imgHeight, (clientY - rect.top) * scaleY))
+      };
+    }
+
+    function onPointerDown(e) {
+      if (!state.img || state.mode === 'view') return;
+      e.preventDefault();
+      const pt = getCanvasCoords(e);
+      state.isDragging = true;
+      state.dragStart = pt;
+
+      if (state.mode === 'calibrate') {
+        state.calibLine = { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+      } else if (state.mode === 'roi') {
+        state.roi = { x: pt.x, y: pt.y, w: 0, h: 0 };
+      }
+      renderCanvas();
+    }
+
+    function onPointerMove(e) {
+      if (!state.isDragging || !state.img) return;
+      e.preventDefault();
+      const pt = getCanvasCoords(e);
+
+      if (state.mode === 'calibrate' && state.calibLine) {
+        state.calibLine.x2 = pt.x;
+        state.calibLine.y2 = pt.y;
+        updateScaleCalculation();
+      } else if (state.mode === 'roi' && state.dragStart) {
+        state.roi = {
+          x: Math.min(state.dragStart.x, pt.x),
+          y: Math.min(state.dragStart.y, pt.y),
+          w: Math.abs(pt.x - state.dragStart.x),
+          h: Math.abs(pt.y - state.dragStart.y)
+        };
+      }
+      renderCanvas();
+    }
+
+    function onPointerUp() {
+      if (!state.isDragging) return;
+      state.isDragging = false;
+      if (state.mode === 'calibrate') {
+        updateScaleCalculation();
+        if (state.pxPerUm) {
+          showToast('Escala calibrada. Ahora puedes recortar el ROI o analizar.');
+        }
+      } else if (state.mode === 'roi' && state.roi) {
+        if (state.roi.w < 15 || state.roi.h < 15) {
+          state.roi = null;
+          el.clearRoiBtn.classList.add('hidden');
+        } else {
+          el.clearRoiBtn.classList.remove('hidden');
+          showToast('ROI definida correctamente.');
+        }
+      }
+      renderCanvas();
+    }
+
+    el.mainCanvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    el.mainCanvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    function updateScaleCalculation() {
+      if (!state.calibLine) {
+        state.pxPerUm = null;
+        updateScaleUI();
+        return;
+      }
+      const dx = state.calibLine.x2 - state.calibLine.x1;
+      const dy = state.calibLine.y2 - state.calibLine.y1;
+      const distPx = Math.hypot(dx, dy);
+      const refMm = parseFloat(el.refMmInput.value) || 10;
+      const refUm = refMm * 1000;
+
+      if (distPx > 5 && refUm > 0) {
+        state.pxPerUm = distPx / refUm;
+        el.refPxDisplay.textContent = `${distPx.toFixed(1)} px`;
+      } else {
+        state.pxPerUm = null;
+        el.refPxDisplay.textContent = '— px';
+      }
+      updateScaleUI();
+    }
+
+    function updateScaleUI() {
+      if (state.pxPerUm) {
+        const umPerPx = 1 / state.pxPerUm;
+        el.scaleMeta.textContent = `Escala: ${umPerPx.toFixed(2)} µm/px`;
+        el.calibBadge.textContent = 'Calibrada';
+        el.calibBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-400 border border-emerald-700/60';
+      } else {
+        el.scaleMeta.textContent = 'Escala: sin calibrar';
+        el.calibBadge.textContent = 'Pendiente';
+        el.calibBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-graphite-800 text-gray-400 border border-graphite-700';
+      }
+    }
+
+    el.refMmInput.addEventListener('input', updateScaleCalculation);
+
+    // Deslizadores de segmentación
+    el.thresholdSlider.addEventListener('input', () => {
+      el.thresholdVal.textContent = el.thresholdSlider.value;
+      renderCanvas();
+    });
+    el.minPxSlider.addEventListener('input', () => {
+      el.minPxVal.textContent = `${el.minPxSlider.value} px`;
+    });
+    el.maxPxSlider.addEventListener('input', () => {
+      el.maxPxVal.textContent = `${el.maxPxSlider.value} px`;
+    });
+    el.showOverlayToggle.addEventListener('change', renderCanvas);
+
+    // Renderizar imagen + máscara binaria + línea de calibración + ROI
+    function renderCanvas() {
+      if (!state.img) return;
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+
+      ctx.drawImage(offCanvas, 0, 0);
+
+      // Vista previa de umbralización en color ámbar translúcido
+      if (el.showOverlayToggle.checked && state.grayData) {
+        const thresh = parseInt(el.thresholdSlider.value, 10);
+        const frame = ctx.getImageData(0, 0, w, h);
+        const data = frame.data;
+
+        const r = state.roi;
+        const x0 = r ? Math.max(0, Math.floor(r.x)) : 0;
+        const y0 = r ? Math.max(0, Math.floor(r.y)) : 0;
+        const x1 = r ? Math.min(w, Math.ceil(r.x + r.w)) : w;
+        const y1 = r ? Math.min(h, Math.ceil(r.y + r.h)) : h;
+
+        for (let y = y0; y < y1; y++) {
+          let rowOffset = y * w;
+          for (let x = x0; x < x1; x++) {
+            const p = rowOffset + x;
+            if (state.grayData[p] < thresh) {
+              const idx = p * 4;
+              // Tinte ámbar/naranja cálido sobre partículas detectadas
+              data[idx] = (data[idx] * 0.35 + 245 * 0.65) | 0;
+              data[idx + 1] = (data[idx + 1] * 0.35 + 158 * 0.65) | 0;
+              data[idx + 2] = (data[idx + 2] * 0.35 + 11 * 0.65) | 0;
+            }
+          }
+        }
+        ctx.putImageData(frame, 0, 0);
+      }
+
+      // Dibujar rectángulo ROI
+      if (state.roi && state.roi.w > 2 && state.roi.h > 2) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = Math.max(2, w / 350);
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(state.roi.x, state.roi.y, state.roi.w, state.roi.h);
+        ctx.restore();
+      }
+
+      // Dibujar línea de calibración
+      if (state.calibLine) {
+        const { x1, y1, x2, y2 } = state.calibLine;
+        const lw = Math.max(2.5, w / 320);
+        ctx.save();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Extremos
+        ctx.fillStyle = '#10b981';
+        const r = lw * 2;
+        ctx.beginPath(); ctx.arc(x1, y1, r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x2, y2, r, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Algoritmo iterativo de componentes conexos (4-conectividad) para detectar partículas
+    el.analyzeBtn.addEventListener('click', () => {
+      if (!state.img || !state.grayData) return;
+      if (!state.pxPerUm) {
+        showToast('Primero calibra la escala usando el botón "1. Calibrar Escala".');
+        setMode('calibrate');
+        return;
+      }
+
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      const thresh = parseInt(el.thresholdSlider.value, 10);
+      const minPx = parseInt(el.minPxSlider.value, 10);
+      const maxPx = parseInt(el.maxPxSlider.value, 10);
+
+      const r = state.roi;
+      const x0 = r ? Math.max(0, Math.floor(r.x)) : 0;
+      const y0 = r ? Math.max(0, Math.floor(r.y)) : 0;
+      const x1 = r ? Math.min(w, Math.ceil(r.x + r.w)) : w;
+      const y1 = r ? Math.min(h, Math.ceil(r.y + r.h)) : h;
+
+      const visited = new Uint8Array(w * h);
+      const queueX = new Int32Array(w * h);
+      const queueY = new Int32Array(w * h);
+
+      const umPerPx = 1 / state.pxPerUm;
+      const um2PerPx2 = umPerPx * umPerPx;
+      const diameters = [];
+
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const p = y * w + x;
+          if (visited[p] || state.grayData[p] >= thresh) continue;
+
+          // BFS iterativo para evitar desbordamiento de pila en móviles
+          let head = 0;
+          let tail = 0;
+          queueX[tail] = x;
+          queueY[tail] = y;
+          tail++;
+          visited[p] = 1;
+
+          while (head < tail) {
+            const cx = queueX[head];
+            const cy = queueY[head];
+            head++;
+
+            // Vecinos 4-conexos dentro del ROI
+            if (cx + 1 < x1) {
+              const np = cy * w + (cx + 1);
+              if (!visited[np] && state.grayData[np] < thresh) {
+                visited[np] = 1;
+                queueX[tail] = cx + 1;
+                queueY[tail] = cy;
+                tail++;
+              }
+            }
+            if (cx - 1 >= x0) {
+              const np = cy * w + (cx - 1);
+              if (!visited[np] && state.grayData[np] < thresh) {
+                visited[np] = 1;
+                queueX[tail] = cx - 1;
+                queueY[tail] = cy;
+                tail++;
+              }
+            }
+            if (cy + 1 < y1) {
+              const np = (cy + 1) * w + cx;
+              if (!visited[np] && state.grayData[np] < thresh) {
+                visited[np] = 1;
+                queueX[tail] = cx;
+                queueY[tail] = cy + 1;
+                tail++;
+              }
+            }
+            if (cy - 1 >= y0) {
+              const np = (cy - 1) * w + cx;
+              if (!visited[np] && state.grayData[np] < thresh) {
+                visited[np] = 1;
+                queueX[tail] = cx;
+                queueY[tail] = cy - 1;
+                tail++;
+              }
+            }
+          }
+
+          const areaPx = tail;
+          if (areaPx >= minPx && areaPx <= maxPx) {
+            const areaUm2 = areaPx * um2PerPx2;
+            const dUm = 2 * Math.sqrt(areaUm2 / Math.PI);
+            diameters.push(dUm);
+          }
+        }
+      }
+
+      if (diameters.length === 0) {
+        showToast('No se detectaron partículas. Ajusta el umbral o el filtro mínimo/máximo.');
+        return;
+      }
+
+      diameters.sort((a, b) => a - b);
+      const count = diameters.length;
+      const sum = diameters.reduce((acc, v) => acc + v, 0);
+      const mean = sum / count;
+      const median = count % 2 === 0
+        ? (diameters[count / 2 - 1] + diameters[count / 2]) / 2
+        : diameters[Math.floor(count / 2)];
+      const variance = diameters.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / count;
+      const std = Math.sqrt(variance);
+
+      let belowMean = 0;
+      let aboveMean = 0;
+      let absFines = 0;
+      let boulders = 0;
+
+      for (let i = 0; i < count; i++) {
+        const d = diameters[i];
+        if (d < mean) belowMean++;
+        else aboveMean++;
+        if (d < 200) absFines++;
+        if (d > 1000) boulders++;
+      }
+
+      const results = {
+        count,
+        mean,
+        median,
+        std,
+        belowMeanPct: (belowMean / count) * 100,
+        aboveMeanPct: (aboveMean / count) * 100,
+        absFinesPct: (absFines / count) * 100,
+        bouldersPct: (boulders / count) * 100,
+        diameters
+      };
+
+      state.lastResults = results;
+      updateResultsUI(results);
+      drawHistogram(results);
+      el.saveBtn.disabled = false;
+      showToast(`Análisis completado: ${count} partículas detectadas.`);
+    });
+
+    function updateResultsUI(r) {
+      el.statCount.textContent = r.count.toLocaleString('es-ES');
+      el.statMean.textContent = `${r.mean.toFixed(0)} µm`;
+      el.statMedian.textContent = `${r.median.toFixed(0)} µm`;
+      el.statStd.textContent = `±${r.std.toFixed(0)} µm`;
+      el.statBelowMean.textContent = `${r.belowMeanPct.toFixed(1)}%`;
+      el.statAboveMean.textContent = `${r.aboveMeanPct.toFixed(1)}%`;
+      el.statAbsFines.textContent = `${r.absFinesPct.toFixed(1)}%`;
+      el.statBoulders.textContent = `${r.bouldersPct.toFixed(1)}%`;
+    }
+
+    // Dibujar histograma responsivo en Canvas HTML5
+    function drawHistogram(r) {
+      const container = el.histCanvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const width = container.clientWidth - 16;
+      const height = container.clientHeight - 16;
+      el.histCanvas.width = width * dpr;
+      el.histCanvas.height = height * dpr;
+      el.histCanvas.style.width = `${width}px`;
+      el.histCanvas.style.height = `${height}px`;
+      histCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      histCtx.clearRect(0, 0, width, height);
+
+      const data = r.diameters;
+      const minVal = 0;
+      const maxData = data[data.length - 1];
+      const maxVal = Math.max(1200, Math.ceil(maxData / 200) * 200);
+      const binCount = 24;
+      const binSize = (maxVal - minVal) / binCount;
+      const bins = new Array(binCount).fill(0);
+
+      for (let i = 0; i < data.length; i++) {
+        let idx = Math.floor((data[i] - minVal) / binSize);
+        if (idx >= binCount) idx = binCount - 1;
+        if (idx < 0) idx = 0;
+        bins[idx]++;
+      }
+
+      const maxFreq = Math.max(...bins, 1);
+      const padLeft = 36;
+      const padRight = 14;
+      const padTop = 18;
+      const padBottom = 26;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      // Líneas guía horizontales
+      histCtx.strokeStyle = '#1f2329';
+      histCtx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + (plotH * i) / 4;
+        histCtx.beginPath();
+        histCtx.moveTo(padLeft, y);
+        histCtx.lineTo(width - padRight, y);
+        histCtx.stroke();
+      }
+
+      // Barras
+      const barW = plotW / binCount;
+      for (let i = 0; i < binCount; i++) {
+        const bh = (bins[i] / maxFreq) * plotH;
+        const x = padLeft + i * barW + 1.5;
+        const y = padTop + plotH - bh;
+        histCtx.fillStyle = '#f59e0b';
+        histCtx.fillRect(x, y, Math.max(2, barW - 3), bh);
+      }
+
+      // Línea vertical del promedio
+      const meanX = padLeft + ((r.mean - minVal) / (maxVal - minVal)) * plotW;
+      histCtx.save();
+      histCtx.strokeStyle = '#38bdf8';
+      histCtx.lineWidth = 2;
+      histCtx.setLineDash([4, 3]);
+      histCtx.beginPath();
+      histCtx.moveTo(meanX, padTop);
+      histCtx.lineTo(meanX, padTop + plotH);
+      histCtx.stroke();
+      histCtx.restore();
+
+      // Etiquetas eje X
+      histCtx.fillStyle = '#9ca3af';
+      histCtx.font = '10px Inter, sans-serif';
+      histCtx.textAlign = 'center';
+      const ticks = 6;
+      for (let i = 0; i <= ticks; i++) {
+        const val = Math.round((maxVal * i) / ticks);
+        const x = padLeft + (plotW * i) / ticks;
+        histCtx.fillText(`${val}`, x, height - 8);
+      }
+
+      // Etiqueta eje Y (frecuencia máxima)
+      histCtx.textAlign = 'right';
+      histCtx.fillText(`${maxFreq}`, padLeft - 6, padTop + 8);
+      histCtx.fillText('0', padLeft - 6, padTop + plotH);
+    }
+
+    window.addEventListener('resize', () => {
+      if (state.lastResults) drawHistogram(state.lastResults);
+    });
+
+    // Persistencia en localStorage
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        state.history = raw ? JSON.parse(raw) : [];
+      } catch {
+        state.history = [];
+      }
+      renderHistory();
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history));
+      } catch {
+        showToast('No se pudo guardar en localStorage.');
+      }
+    }
+
+    function renderHistory() {
+      if (state.history.length === 0) {
+        el.historyBody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-gray-500">Aún no hay mediciones guardadas.</td></tr>';
+        return;
+      }
+
+      el.historyBody.innerHTML = state.history.map((item, idx) => `
+        <tr class="hover:bg-graphite-850/70 transition">
+          <td class="py-2.5 pr-3">
+            <div class="font-medium text-white">${escapeHtml(item.label)}</div>
+            ${item.notes ? `<div class="text-[11px] text-gray-400 truncate max-w-[180px]">${escapeHtml(item.notes)}</div>` : ''}
+          </td>
+          <td class="py-2.5 px-2 text-gray-400 whitespace-nowrap">${item.date}</td>
+          <td class="py-2.5 px-2 text-right font-mono">${item.count}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-ambercoffee-400 font-semibold">${item.mean.toFixed(0)}</td>
+          <td class="py-2.5 px-2 text-right font-mono">${item.median.toFixed(0)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-gray-400">±${item.std.toFixed(0)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sky-400">${item.belowMeanPct.toFixed(1)}%</td>
+          <td class="py-2.5 px-2 text-right font-mono text-emerald-400">${item.aboveMeanPct.toFixed(1)}%</td>
+          <td class="py-2.5 px-2 text-right font-mono text-rose-400">${item.absFinesPct.toFixed(1)}%</td>
+          <td class="py-2.5 pl-2 text-right">
+            <button onclick="deleteHistoryItem(${idx})" class="px-2 py-1 rounded-md bg-red-950/50 hover:bg-red-900/70 text-red-300 border border-red-800/50 text-[11px] transition">
+              Eliminar
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    window.deleteHistoryItem = function(idx) {
+      state.history.splice(idx, 1);
+      saveHistory();
+      renderHistory();
+      showToast('Medición eliminada.');
+    };
+
+    el.saveBtn.addEventListener('click', () => {
+      if (!state.lastResults) return;
+      const label = el.saveLabel.value.trim() || `Muestra ${state.history.length + 1}`;
+      const notes = el.saveNotes.value.trim();
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' +
+                      now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
+      state.history.unshift({
+        id: Date.now(),
+        label,
+        notes,
+        date: dateStr,
+        count: state.lastResults.count,
+        mean: state.lastResults.mean,
+        median: state.lastResults.median,
+        std: state.lastResults.std,
+        belowMeanPct: state.lastResults.belowMeanPct,
+        aboveMeanPct: state.lastResults.aboveMeanPct,
+        absFinesPct: state.lastResults.absFinesPct,
+        bouldersPct: state.lastResults.bouldersPct
+      });
+
+      saveHistory();
+      renderHistory();
+      el.saveLabel.value = '';
+      el.saveNotes.value = '';
+      showToast('Medición guardada en el historial.');
+    });
+
+    // Exportar JSON
+    el.exportJsonBtn.addEventListener('click', () => {
+      if (state.history.length === 0) {
+        showToast('No hay mediciones para exportar.');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(state.history, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `historial-molienda-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Historial exportado en JSON.');
+    });
+
+    // Importar JSON
+    el.importJsonInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Formato inválido');
+          state.history = parsed.concat(state.history);
+          saveHistory();
+          renderHistory();
+          showToast(`Se importaron ${parsed.length} mediciones.`);
+        } catch {
+          showToast('El archivo JSON no tiene un formato válido.');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    // Inicialización
+    function openGuideModal() {
+      el.guideModal.classList.remove('hidden');
+      el.guideModal.classList.add('flex');
+      document.body.classList.add('overflow-hidden');
+    }
+
+    function closeGuideModal() {
+      el.guideModal.classList.add('hidden');
+      el.guideModal.classList.remove('flex');
+      document.body.classList.remove('overflow-hidden');
+    }
+
+    el.openGuideBtn.addEventListener('click', openGuideModal);
+    el.closeGuideBtn.addEventListener('click', closeGuideModal);
+    el.okGuideBtn.addEventListener('click', closeGuideModal);
+    el.guideModal.addEventListener('click', (e) => {
+      if (e.target === el.guideModal) closeGuideModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !el.guideModal.classList.contains('hidden')) {
+        closeGuideModal();
+      }
+    });
+
+    loadHistory();
+  </script>
+</body>
+</html>
+```
